@@ -14,7 +14,7 @@
 
 模块本身不自带可用的中立种族，需自行安装自定义种族的mod然后手动修改为中立阵营模板，需要手动修改的有服务端、客户端本地的ChrRaces.dbc，FactionTemplate.dbc和Faction.dbc。数据库相关的内容可以可以复用各个自定义种族mod的sql文件，手动为自定义种族解锁绑定部落或联盟种族的任务、装备、坐骑，单纯标明阵营限制的物品已经由核心补丁对中立种族放行。
 
-为保证仓库整洁，team-neutral-core.patch核心补丁以外的数据库和dbc修改工具可从tools-neutral-race-for-azerothcore仓库中找到。
+为保证仓库整洁，team-neutral-core.patch核心补丁以外的数据库和dbc修改工具可从tools-neutral-race-for-azerothcore仓库中找到（29日晚上线）。
 
 ---
 
