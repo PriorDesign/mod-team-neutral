@@ -1,0 +1,895 @@
+diff --git a/src/server/game/Achievements/AchievementMgr.cpp b/src/server/game/Achievements/AchievementMgr.cpp
+index 210d7818e..ed9b7b91f 100644
+--- a/src/server/game/Achievements/AchievementMgr.cpp
++++ b/src/server/game/Achievements/AchievementMgr.cpp
+@@ -2353,7 +2353,7 @@ void AchievementMgr::CompletedAchievement(AchievementEntry const* achievement)
+     //! Since no common attributes were found, (not even in titleRewardFlags field)
+     //! we explicitly check by ID. Maybe in the future we could move the achievement_reward
+     //! condition fields to the condition system.
+-    if (uint32 titleId = reward->titleId[achievement->ID == 1793 ? GetPlayer()->getGender() : uint8(GetPlayer()->GetTeamId())])
++    if (uint32 titleId = reward->titleId[achievement->ID == 1793 ? GetPlayer()->getGender() : uint8(GetPlayer()->GetSafeTwoSideTeamId())])
+         if (CharTitlesEntry const* titleEntry = sCharTitlesStore.LookupEntry(titleId))
+             GetPlayer()->SetTitle(titleEntry);
+ 
+diff --git a/src/server/game/Battlefield/Battlefield.cpp b/src/server/game/Battlefield/Battlefield.cpp
+index fe312adfa..907a5a0a0 100644
+--- a/src/server/game/Battlefield/Battlefield.cpp
++++ b/src/server/game/Battlefield/Battlefield.cpp
+@@ -110,7 +110,7 @@ void Battlefield::HandlePlayerEnterZone(Player* player, uint32 /*zone*/)
+             else
+             {
+                 /// @todo: Send a packet to announce it to player
+-                PlayersWillBeKick[player->GetTeamId()][player->GetGUID()] = GameTime::GetGameTime().count() + 10;
++                PlayersWillBeKick[player->GetSafeTwoSideTeamId()][player->GetGUID()] = GameTime::GetGameTime().count() + 10;
+                 InvitePlayerToQueue(player);
+             }
+         }
+@@ -122,7 +122,7 @@ void Battlefield::HandlePlayerEnterZone(Player* player, uint32 /*zone*/)
+         }
+     }
+ 
+-    Players[player->GetTeamId()].insert(player->GetGUID());
++    Players[player->GetSafeTwoSideTeamId()].insert(player->GetGUID());
+     OnPlayerEnterZone(player);
+ }
+ 
+@@ -134,10 +134,10 @@ void Battlefield::HandlePlayerLeaveZone(Player* player, uint32 /*zone*/)
+     if (IsWarTime())
+     {
+         // If the player is participating to the battle
+-        if (PlayersInWar[player->GetTeamId()].erase(player->GetGUID()))
++        if (PlayersInWar[player->GetSafeTwoSideTeamId()].erase(player->GetGUID()))
+         {
+             if (isLogout)
+-                LogoutGracePlayers[player->GetTeamId()][player->GetGUID()] =
++                LogoutGracePlayers[player->GetSafeTwoSideTeamId()][player->GetGUID()] =
+                     GameTime::GetGameTime().count() + LOGOUT_GRACE_SECONDS;
+             else
+                 player->GetSession()->SendBfLeaveMessage(BattleId);
+@@ -218,10 +218,10 @@ void Battlefield::InvitePlayerToQueue(Player* player)
+     if (player->IsGameMaster()) // GMs are not invited to war, so don't queue them either
+         return;
+ 
+-    if (PlayersInQueue[player->GetTeamId()].count(player->GetGUID()))
++    if (PlayersInQueue[player->GetSafeTwoSideTeamId()].count(player->GetGUID()))
+         return;
+ 
+-    if (PlayersInQueue[player->GetTeamId()].size() <= MinPlayer || PlayersInQueue[GetOtherTeam(player->GetTeamId())].size() >= MinPlayer)
++    if (PlayersInQueue[player->GetSafeTwoSideTeamId()].size() <= MinPlayer || PlayersInQueue[GetOtherTeam(player->GetSafeTwoSideTeamId())].size() >= MinPlayer)
+         player->GetSession()->SendBfInvitePlayerToQueue(BattleId);
+ }
+ 
+@@ -251,8 +251,8 @@ void Battlefield::InvitePlayersInZoneToWar()
+ 
+         if (HasWarVacancy(player->GetTeamId()))
+             InvitePlayerToWar(player);
+-        else if (!PlayersWillBeKick[player->GetTeamId()].count(player->GetGUID())) // Battlefield is full of players
+-            PlayersWillBeKick[player->GetTeamId()][player->GetGUID()] = GameTime::GetGameTime().count() + 10;
++        else if (!PlayersWillBeKick[player->GetSafeTwoSideTeamId()].count(player->GetGUID())) // Battlefield is full of players
++            PlayersWillBeKick[player->GetSafeTwoSideTeamId()][player->GetGUID()] = GameTime::GetGameTime().count() + 10;
+     });
+ }
+ 
+@@ -270,15 +270,15 @@ void Battlefield::InvitePlayerToWar(Player* player)
+ 
+     if (player->InBattleground())
+     {
+-        PlayersInQueue[player->GetTeamId()].erase(player->GetGUID());
++        PlayersInQueue[player->GetSafeTwoSideTeamId()].erase(player->GetGUID());
+         return;
+     }
+ 
+     // If the player does not match minimal level requirements for the battlefield, kick him
+     if (player->GetLevel() < MinLevel)
+     {
+-        if (!PlayersWillBeKick[player->GetTeamId()].count(player->GetGUID()))
+-            PlayersWillBeKick[player->GetTeamId()][player->GetGUID()] = GameTime::GetGameTime().count() + 10;
++        if (!PlayersWillBeKick[player->GetSafeTwoSideTeamId()].count(player->GetGUID()))
++            PlayersWillBeKick[player->GetSafeTwoSideTeamId()][player->GetGUID()] = GameTime::GetGameTime().count() + 10;
+         return;
+     }
+ 
+@@ -288,8 +288,8 @@ void Battlefield::InvitePlayerToWar(Player* player)
+ 
+     sScriptMgr->OnBattlefieldBeforeInvitePlayerToWar(this, player);
+ 
+-    PlayersWillBeKick[player->GetTeamId()].erase(player->GetGUID());
+-    InvitedPlayers[player->GetTeamId()][player->GetGUID()] = GameTime::GetGameTime().count() + TimeForAcceptInvite;
++    PlayersWillBeKick[player->GetSafeTwoSideTeamId()].erase(player->GetGUID());
++    InvitedPlayers[player->GetSafeTwoSideTeamId()][player->GetGUID()] = GameTime::GetGameTime().count() + TimeForAcceptInvite;
+     player->GetSession()->SendBfInvitePlayerToWar(BattleId, ZoneId, TimeForAcceptInvite);
+ }
+ 
+@@ -303,7 +303,7 @@ void Battlefield::InitStalker(uint32 entry, float x, float y, float z, float o)
+ 
+ bool Battlefield::IsPlayerInWarOrInvited(Player* player) const
+ {
+-    TeamId teamId = player->GetTeamId();
++    TeamId teamId = player->GetSafeTwoSideTeamId();
+     return PlayersInWar[teamId].count(player->GetGUID()) || InvitedPlayers[teamId].count(player->GetGUID());
+ }
+ 
+@@ -334,7 +334,7 @@ void Battlefield::KickPlayerFromBattlefield(ObjectGuid guid)
+ {
+     if (Player* player = ObjectAccessor::FindPlayer(guid))
+         if (player->GetZoneId() == GetZoneId() && !player->IsGameMaster()
+-            && !PlayersInWar[player->GetTeamId()].count(guid))
++            && !PlayersInWar[player->GetSafeTwoSideTeamId()].count(guid))
+         {
+             player->TeleportTo(KickPosition);
+             // Eagerly drop zone tracking: the teleport's zone change does not
+@@ -464,7 +464,7 @@ bool Battlefield::HasPlayer(Player* player) const
+ void Battlefield::PlayerAcceptInviteToQueue(Player* player)
+ {
+     // Add player in queue
+-    PlayersInQueue[player->GetTeamId()].insert(player->GetGUID());
++    PlayersInQueue[player->GetSafeTwoSideTeamId()].insert(player->GetGUID());
+     // Send notification
+     player->GetSession()->SendBfQueueInviteResponse(BattleId, ZoneId);
+ }
+@@ -473,7 +473,7 @@ void Battlefield::PlayerAcceptInviteToQueue(Player* player)
+ void Battlefield::AskToLeaveQueue(Player* player)
+ {
+     // Remove player from queue
+-    PlayersInQueue[player->GetTeamId()].erase(player->GetGUID());
++    PlayersInQueue[player->GetSafeTwoSideTeamId()].erase(player->GetGUID());
+     // Send notification
+     player->GetSession()->SendBfLeaveMessage(BattleId, BF_LEAVE_REASON_CLOSE);
+ }
+@@ -492,7 +492,7 @@ void Battlefield::PlayerAcceptInviteToWar(Player* player)
+         return;
+ 
+     // Reject unknown / expired invites; the kick task only sweeps every 5s.
+-    TeamId const invitedTeam = player->GetTeamId();
++    TeamId const invitedTeam = player->GetSafeTwoSideTeamId();
+     auto itr = InvitedPlayers[invitedTeam].find(player->GetGUID());
+     if (itr == InvitedPlayers[invitedTeam].end()
+         || itr->second <= GameTime::GetGameTime().count())
+@@ -503,7 +503,7 @@ void Battlefield::PlayerAcceptInviteToWar(Player* player)
+     if (AddOrSetPlayerToCorrectBfGroup(player))
+     {
+         player->GetSession()->SendBfEntered(BattleId);
+-        PlayersInWar[player->GetTeamId()].insert(player->GetGUID());
++        PlayersInWar[player->GetSafeTwoSideTeamId()].insert(player->GetGUID());
+         // Use pre-hook team: JoinWar may have just reassigned GetTeamId().
+         InvitedPlayers[invitedTeam].erase(player->GetGUID());
+ 
+@@ -613,14 +613,14 @@ bool Battlefield::AddOrSetPlayerToCorrectBfGroup(Player* player)
+         return false;
+     }
+ 
+-    Group* group = GetFreeBfRaid(player->GetTeamId());
++    Group* group = GetFreeBfRaid(player->GetSafeTwoSideTeamId());
+     if (!group)
+     {
+         group = new Group;
+         group->SetBattlefieldGroup(this);
+         group->Create(player);
+         sGroupMgr->AddGroup(group);
+-        Groups[player->GetTeamId()].insert(group->GetGUID());
++        Groups[player->GetSafeTwoSideTeamId()].insert(group->GetGUID());
+     }
+     else if (group->IsMember(player->GetGUID()))
+     {
+@@ -663,7 +663,7 @@ void Battlefield::TryRejoinAfterLogout(Player* player)
+     if (AddOrSetPlayerToCorrectBfGroup(player))
+     {
+         player->GetSession()->SendBfEntered(BattleId);
+-        PlayersInWar[player->GetTeamId()].insert(guid);
++        PlayersInWar[player->GetSafeTwoSideTeamId()].insert(guid);
+         OnPlayerJoinWar(player);
+     }
+ }
+@@ -990,7 +990,7 @@ bool BfCapturePoint::Update(uint32 diff)
+         Player* player = ObjectAccessor::FindPlayer(*itr);
+         if (player && capturePoint->IsWithinDistInMap(player, radius) && player->IsOutdoorPvPActive())
+         {
+-            ++counts[player->GetTeamId()];
++            ++counts[player->GetSafeTwoSideTeamId()];
+             ++itr;
+             continue;
+         }
+@@ -1004,11 +1004,11 @@ bool BfCapturePoint::Update(uint32 diff)
+     Cell::VisitObjects(capturePoint, searcher, radius);
+ 
+     for (Player* player : players)
+-        if (player->IsOutdoorPvPActive())
++        if (player->IsOutdoorPvPActive() && player->GetTeamId() != TEAM_NEUTRAL)
+             if (ActivePlayers.insert(player->GetGUID()).second)
+             {
+                 HandlePlayerEnter(player);
+-                ++counts[player->GetTeamId()];
++                ++counts[player->GetSafeTwoSideTeamId()];
+             }
+ 
+     // get the difference of numbers
+diff --git a/src/server/game/Battlefield/Zones/BattlefieldWG.cpp b/src/server/game/Battlefield/Zones/BattlefieldWG.cpp
+index 7074721e2..f19fce74b 100644
+--- a/src/server/game/Battlefield/Zones/BattlefieldWG.cpp
++++ b/src/server/game/Battlefield/Zones/BattlefieldWG.cpp
+@@ -1111,7 +1111,7 @@ void BattlefieldWG::BrokenWallOrTower(TeamId  /*team*/)
+             for (ObjectGuid const& guid : PlayersInWar[GetAttackerTeam()])
+             {
+                 if (Player* player = ObjectAccessor::FindPlayer(guid))
+-                    IncrementQuest(player, WGQuest[player->GetTeamId()][2], true);
++                    IncrementQuest(player, WGQuest[player->GetSafeTwoSideTeamId()][2], true);
+             }
+         }*/
+ }
+diff --git a/src/server/game/Chat/Channels/Channel.h b/src/server/game/Chat/Channels/Channel.h
+index 5e0b5058b..b885d7939 100644
+--- a/src/server/game/Chat/Channels/Channel.h
++++ b/src/server/game/Chat/Channels/Channel.h
+@@ -188,6 +188,7 @@ public:
+     [[nodiscard]] uint8 GetFlags() const { return _flags; }
+     [[nodiscard]] bool HasFlag(uint8 flag) const { return _flags & flag; }
+ 
++    [[nodiscard]] bool IsOn(ObjectGuid who) const { return playersStore.find(who) != playersStore.end(); }
+     void JoinChannel(Player* player, std::string const& pass);
+     void LeaveChannel(Player* player, bool send = true, bool suspend = false);
+     void KickOrBan(Player const* player, std::string const& badname, bool ban);
+@@ -269,7 +270,6 @@ private:
+ 
+     bool ShouldAnnouncePlayer(Player const* player) const;
+ 
+-    [[nodiscard]] bool IsOn(ObjectGuid who) const { return playersStore.find(who) != playersStore.end(); }
+     [[nodiscard]] bool IsBanned(ObjectGuid guid) const;
+ 
+     void UpdateChannelInDB() const;
+diff --git a/src/server/game/Chat/Channels/ChannelMgr.cpp b/src/server/game/Chat/Channels/ChannelMgr.cpp
+index ae918cd6e..190c0c7f6 100644
+--- a/src/server/game/Chat/Channels/ChannelMgr.cpp
++++ b/src/server/game/Chat/Channels/ChannelMgr.cpp
+@@ -35,6 +35,7 @@ ChannelMgr* ChannelMgr::forTeam(TeamId teamId)
+ {
+     static ChannelMgr allianceChannelMgr(TEAM_ALLIANCE);
+     static ChannelMgr hordeChannelMgr(TEAM_HORDE);
++	static ChannelMgr neutralChannelMgr(TEAM_NEUTRAL);
+ 
+     if (sWorld->getBoolConfig(CONFIG_ALLOW_TWO_SIDE_INTERACTION_CHANNEL))
+         return &allianceChannelMgr;        // cross-faction
+@@ -44,10 +45,40 @@ ChannelMgr* ChannelMgr::forTeam(TeamId teamId)
+ 
+     if (teamId == TEAM_HORDE)
+         return &hordeChannelMgr;
++	
++    if (teamId == TEAM_NEUTRAL)
++        return &neutralChannelMgr;
+ 
+     return nullptr;
+ }
+ 
++void ChannelMgr::MigrateCustomChannels(Player* player, TeamId oldTeam, TeamId newTeam)
++{
++    if (!player || oldTeam == newTeam || sWorld->getBoolConfig(CONFIG_ALLOW_TWO_SIDE_INTERACTION_CHANNEL))
++        return;
++
++    ChannelMgr* oldMgr = forTeam(oldTeam);
++    ChannelMgr* newMgr = forTeam(newTeam);
++    if (!oldMgr || !newMgr || oldMgr == newMgr)
++        return;
++
++    std::vector<Channel*> customChannels;
++    for (auto const& [nameLower, ch] : oldMgr->channels)
++    {
++        if (ch && !ch->IsConstant() && ch->IsOn(player->GetGUID()))
++            customChannels.push_back(ch);
++    }
++
++    for (Channel* oldCh : customChannels)
++    {
++        std::string chName = oldCh->GetName();
++        std::string chPass = oldCh->GetPassword();
++        oldCh->LeaveChannel(player, false); // 静默离开旧阵营池频道
++        if (Channel* newCh = newMgr->GetJoinChannel(chName, 0))
++            newCh->JoinChannel(player, chPass);
++    }
++}
++
+ void ChannelMgr::LoadChannels()
+ {
+     uint32 oldMSTime = getMSTime();
+diff --git a/src/server/game/Chat/Channels/ChannelMgr.h b/src/server/game/Chat/Channels/ChannelMgr.h
+index 2ad4b03ff..7a351ef98 100644
+--- a/src/server/game/Chat/Channels/ChannelMgr.h
++++ b/src/server/game/Chat/Channels/ChannelMgr.h
+@@ -38,7 +38,7 @@ public:
+     ~ChannelMgr();
+ 
+     static ChannelMgr* forTeam(TeamId teamId);
+-
++    static void MigrateCustomChannels(Player* player, TeamId oldTeam, TeamId newTeam);
+     Channel* GetJoinChannel(std::string const& name, uint32 channel_id);
+     Channel* GetChannel(std::string const& name, Player* p, bool pkt = true);
+     void LeftChannel(std::string const& name);
+diff --git a/src/server/game/DungeonFinding/LFGMgr.cpp b/src/server/game/DungeonFinding/LFGMgr.cpp
+index 886acc51e..f1a0cf61b 100644
+--- a/src/server/game/DungeonFinding/LFGMgr.cpp
++++ b/src/server/game/DungeonFinding/LFGMgr.cpp
+@@ -972,8 +972,8 @@ namespace lfg
+         for (LfgDungeonSet::const_iterator itr = dungeons.begin(); itr != dungeons.end(); ++itr)
+             if (GetLFGDungeon(*itr)) // ensure dungeon data exists for such dungeon id
+             {
+-                RaidBrowserStore[player->GetTeamId()][*itr][player->GetGUID()] = entry;
+-                RBUsedDungeonsStore[player->GetTeamId()].insert(*itr);
++                RaidBrowserStore[player->GetSafeTwoSideTeamId()][*itr][player->GetGUID()] = entry;
++                RBUsedDungeonsStore[player->GetSafeTwoSideTeamId()].insert(*itr);
+             }
+     }
+ 
+@@ -1013,18 +1013,18 @@ namespace lfg
+ 
+     void LFGMgr::LfrSearchAdd(Player* p, uint32 dungeonId)
+     {
+-        RBSearchersStore[p->GetTeamId()][p->GetGUID()] = dungeonId;
++        RBSearchersStore[p->GetSafeTwoSideTeamId()][p->GetGUID()] = dungeonId;
+     }
+ 
+     void LFGMgr::LfrSearchRemove(Player* p)
+     {
+-        RBSearchersStore[p->GetTeamId()].erase(p->GetGUID());
++        RBSearchersStore[p->GetSafeTwoSideTeamId()].erase(p->GetGUID());
+     }
+ 
+     void LFGMgr::SendRaidBrowserCachedList(Player* player, uint32 dungeonId)
+     {
+-        RBCacheMap::iterator itr = RBCacheStore[player->GetTeamId()].find(dungeonId);
+-        if (itr != RBCacheStore[player->GetTeamId()].end())
++        RBCacheMap::iterator itr = RBCacheStore[player->GetSafeTwoSideTeamId()].find(dungeonId);
++        if (itr != RBCacheStore[player->GetSafeTwoSideTeamId()].end())
+         {
+             player->SendDirectMessage(&(itr->second));
+             return;
+diff --git a/src/server/game/Entities/Player/Player.cpp b/src/server/game/Entities/Player/Player.cpp
+index f162d8f40..0f40822df 100644
+--- a/src/server/game/Entities/Player/Player.cpp
++++ b/src/server/game/Entities/Player/Player.cpp
+@@ -5999,14 +5999,16 @@ TeamId Player::TeamIdForRace(uint8 race)
+ {
+     if (ChrRacesEntry const* rEntry = sChrRacesStore.LookupEntry(race))
+     {
+-        switch (rEntry->TeamID)
++        switch (rEntry->alliance)
+         {
++            case 0:
++                return TEAM_ALLIANCE;
+             case 1:
+                 return TEAM_HORDE;
+-            case 7:
+-                return TEAM_ALLIANCE;
++            case 2:
++                return TEAM_NEUTRAL;
+         }
+-        LOG_ERROR("entities.player", "Race ({}) has wrong teamid ({}) in DBC: wrong DBC files?", uint32(race), rEntry->TeamID);
++        LOG_ERROR("entities.player", "Race ({}) has wrong alliance/team ({}) in DBC: wrong DBC files?", uint32(race), rEntry->alliance);
+     }
+     else
+         LOG_ERROR("entities.player", "Race ({}) not found in DBC: wrong DBC files?", uint32(race));
+@@ -6236,10 +6238,10 @@ void Player::RewardReputation(Quest const* quest)
+             continue;
+ 
+         FactionTemplateEntry const* templateEntry = GetAnyFactionTemplateForFaction(factionEntry->ID);
+-        if (templateEntry)
++        if (templateEntry && !IsNeutralRace())
+         {
+             bool hostile = (GetTeamId() == TEAM_ALLIANCE) ? templateEntry->IsHostileToAlliancePlayers()
+-                                                          : templateEntry->IsHostileToHordePlayers();
++            : templateEntry->IsHostileToHordePlayers();
+ 
+             if (hostile)
+             {
+diff --git a/src/server/game/Entities/Player/Player.h b/src/server/game/Entities/Player/Player.h
+index bfdcd8ff2..27888095e 100644
+--- a/src/server/game/Entities/Player/Player.h
++++ b/src/server/game/Entities/Player/Player.h
+@@ -2129,6 +2129,8 @@ public:
+ 
+     static TeamId TeamIdForRace(uint8 race);
+     [[nodiscard]] TeamId GetTeamId(bool original = false) const { return original ? TeamIdForRace(getRace(true)) : m_team; };
++	[[nodiscard]] bool IsNeutralRace() const { return GetTeamId(true) == TEAM_NEUTRAL; }
++	[[nodiscard]] TeamId GetSafeTwoSideTeamId() const { return (m_team == TEAM_HORDE) ? TEAM_HORDE : TEAM_ALLIANCE; }
+     void SetFactionForRace(uint8 race);
+     void setTeamId(TeamId teamid) { m_team = teamid; };
+ 
+diff --git a/src/server/game/Entities/Player/PlayerStorage.cpp b/src/server/game/Entities/Player/PlayerStorage.cpp
+index 00e2c0d40..2f2347804 100644
+--- a/src/server/game/Entities/Player/PlayerStorage.cpp
++++ b/src/server/game/Entities/Player/PlayerStorage.cpp
+@@ -2360,15 +2360,15 @@ InventoryResult Player::CanUseItem(ItemTemplate const* proto) const
+         return EQUIP_ERR_ITEM_NOT_FOUND;
+     }
+ 
+-    if (proto->HasFlag2(ITEM_FLAG2_FACTION_HORDE) && GetTeamId(true) != TEAM_HORDE)
+-    {
+-        return EQUIP_ERR_YOU_CAN_NEVER_USE_THAT_ITEM;
+-    }
+-
+-    if (proto->HasFlag2(ITEM_FLAG2_FACTION_ALLIANCE) && GetTeamId(true) != TEAM_ALLIANCE)
+-    {
+-        return EQUIP_ERR_YOU_CAN_NEVER_USE_THAT_ITEM;
+-    }
++    // Skip faction item restrictions for true neutral races (TEAM_NEUTRAL)
++	if (!IsNeutralRace())
++	{
++		if (proto->HasFlag2(ITEM_FLAG2_FACTION_HORDE) && GetTeamId(true) != TEAM_HORDE)
++			return EQUIP_ERR_YOU_CAN_NEVER_USE_THAT_ITEM;
++
++		if (proto->HasFlag2(ITEM_FLAG2_FACTION_ALLIANCE) && GetTeamId(true) != TEAM_ALLIANCE)
++			return EQUIP_ERR_YOU_CAN_NEVER_USE_THAT_ITEM;
++	}
+ 
+     if ((proto->AllowableClass & getClassMask()) == 0 || (proto->AllowableRace & getRaceMask()) == 0)
+     {
+diff --git a/src/server/game/Globals/ObjectMgr.cpp b/src/server/game/Globals/ObjectMgr.cpp
+index 707dc6117..dcb0fe531 100644
+--- a/src/server/game/Globals/ObjectMgr.cpp
++++ b/src/server/game/Globals/ObjectMgr.cpp
+@@ -7322,7 +7322,7 @@ uint32 ObjectMgr::GetTaxiMountDisplayId(uint32 id, TeamId teamId, bool allowed_a
+         if (mount_entry == 0 && allowed_alt_team)
+         {
+             // Simply reverse the selection. At least one team in theory should have a valid mount ID to choose.
+-            mount_entry = node->MountCreatureID[teamId];
++            mount_entry = node->MountCreatureID[teamId == TEAM_HORDE ? TEAM_HORDE : TEAM_ALLIANCE];
+         }
+ 
+         mount_info = GetCreatureTemplate(mount_entry);
+diff --git a/src/server/game/Guilds/Guild.cpp b/src/server/game/Guilds/Guild.cpp
+index fc1792248..6d41556e5 100644
+--- a/src/server/game/Guilds/Guild.cpp
++++ b/src/server/game/Guilds/Guild.cpp
+@@ -1498,7 +1498,11 @@ void Guild::HandleInviteMember(WorldSession* session, std::string const& name)
+         return;
+     }
+ 
+-    if (!sWorld->getBoolConfig(CONFIG_ALLOW_TWO_SIDE_INTERACTION_GUILD) && pInvitee->GetTeamId(true) != player->GetTeamId(true))
++   TeamId leaderTeam = static_cast<TeamId>(sCharacterCache->GetCharacterTeamByGuid(GetLeaderGUID()));
++    if (!sWorld->getBoolConfig(CONFIG_ALLOW_TWO_SIDE_INTERACTION_GUILD)&&
++	leaderTeam != TEAM_NEUTRAL &&
++	pInvitee->GetTeamId(true) != player->GetTeamId(true) &&
++	!pInvitee->IsNeutralRace() && !player->IsNeutralRace())
+     {
+         SendCommandResult(session, GUILD_COMMAND_INVITE, ERR_GUILD_NOT_ALLIED, name);
+         return;
+@@ -1540,8 +1544,12 @@ void Guild::HandleInviteMember(WorldSession* session, std::string const& name)
+ 
+ void Guild::HandleAcceptMember(WorldSession* session)
+ {
++	TeamId leaderTeam = static_cast<TeamId>(sCharacterCache->GetCharacterTeamByGuid(GetLeaderGUID()));
+     Player* player = session->GetPlayer();
+-    if (!sWorld->getBoolConfig(CONFIG_ALLOW_TWO_SIDE_INTERACTION_GUILD) && player->GetTeamId() != sCharacterCache->GetCharacterTeamByGuid(GetLeaderGUID()))
++    if (!sWorld->getBoolConfig(CONFIG_ALLOW_TWO_SIDE_INTERACTION_GUILD) && 
++	leaderTeam != TEAM_NEUTRAL &&
++	player->GetTeamId() != sCharacterCache->GetCharacterTeamByGuid(GetLeaderGUID()) &&
++	!player->IsNeutralRace())
+     {
+         return;
+     }
+diff --git a/src/server/game/Handlers/BattleGroundHandler.cpp b/src/server/game/Handlers/BattleGroundHandler.cpp
+index 398502b39..dd5dd7b93 100644
+--- a/src/server/game/Handlers/BattleGroundHandler.cpp
++++ b/src/server/game/Handlers/BattleGroundHandler.cpp
+@@ -71,6 +71,12 @@ void WorldSession::SendBattleGroundList(ObjectGuid guid, BattlegroundTypeId bgTy
+ 
+ void WorldSession::HandleBattlemasterJoinOpcode(WorldPacket& recvData)
+ {
++    if (_player->GetTeamId() == TEAM_NEUTRAL)
++    {
++        recvData.rfinish();
++        sScriptMgr->OnPlayerJoinNeutralQueue(_player, 1);
++        return;
++    }
+     ObjectGuid guid;
+     uint32 bgTypeId_;
+     uint32 instanceId;
+@@ -705,6 +711,12 @@ void WorldSession::HandleBattlefieldStatusOpcode(WorldPacket& /*recvData*/)
+ 
+ void WorldSession::HandleBattlemasterJoinArena(WorldPacket& recvData)
+ {
++    if (_player->GetTeamId() == TEAM_NEUTRAL)
++    {
++        recvData.rfinish();
++        sScriptMgr->OnPlayerJoinNeutralQueue(_player, 2);
++        return;
++    }
+     LOG_DEBUG("network", "WORLD: CMSG_BATTLEMASTER_JOIN_ARENA");
+ 
+     ObjectGuid guid; // arena Battlemaster guid
+diff --git a/src/server/game/Handlers/CharacterHandler.cpp b/src/server/game/Handlers/CharacterHandler.cpp
+index ce41c2d11..58a50fff3 100644
+--- a/src/server/game/Handlers/CharacterHandler.cpp
++++ b/src/server/game/Handlers/CharacterHandler.cpp
+@@ -2134,8 +2134,12 @@ void WorldSession::HandleCharFactionOrRaceChangeCallback(std::shared_ptr<Charact
+     // xinef: add some safety checks
+     if (factionChangeInfo->FactionChange)
+     {
++		bool isNeutralGuild = false;
++		if (Guild* guild = sGuildMgr->GetGuildById(playerData->GuildId))
++			isNeutralGuild = (sCharacterCache->GetCharacterTeamByGuid(guild->GetLeaderGUID()) == TEAM_NEUTRAL);
++
+         // if player is in a guild
+-        if (playerData->GuildId && !sWorld->getBoolConfig(CONFIG_ALLOW_TWO_SIDE_INTERACTION_GUILD))
++        if (playerData->GuildId && !sWorld->getBoolConfig(CONFIG_ALLOW_TWO_SIDE_INTERACTION_GUILD)&& !isNeutralGuild)
+         {
+             SendCharFactionChange(CHAR_CREATE_CHARACTER_IN_GUILD, factionChangeInfo.get());
+             return;
+@@ -2448,7 +2452,8 @@ void WorldSession::HandleCharFactionOrRaceChangeCallback(std::shared_ptr<Charact
+             {
+                 if (uint32 guildId = playerData->GuildId)
+                     if (Guild* guild = sGuildMgr->GetGuildById(guildId))
+-                        guild->DeleteMember(factionChangeInfo->Guid, false, false, true);
++						if (sCharacterCache->GetCharacterTeamByGuid(guild->GetLeaderGUID()) != TEAM_NEUTRAL)
++							guild->DeleteMember(factionChangeInfo->Guid, false, false, true);
+             }
+ 
+             if (!HasPermission(rbac::RBAC_PERM_TWO_SIDE_ADD_FRIEND))
+diff --git a/src/server/game/Handlers/ChatHandler.cpp b/src/server/game/Handlers/ChatHandler.cpp
+index 91dabd495..dcdb369ea 100644
+--- a/src/server/game/Handlers/ChatHandler.cpp
++++ b/src/server/game/Handlers/ChatHandler.cpp
+@@ -428,7 +428,9 @@ void WorldSession::HandleMessagechatOpcode(WorldPacket& recvData)
+                 }
+ 
+                 if (!sWorld->getBoolConfig(CONFIG_ALLOW_TWO_SIDE_INTERACTION_CHAT) && senderIsPlayer && receiverIsPlayer)
+-                    if (GetPlayer()->GetTeamId() != receiver->GetTeamId())
++                    if (GetPlayer()->GetTeamId() != receiver->GetTeamId()&&
++						GetPlayer()->GetTeamId() != TEAM_NEUTRAL &&
++						receiver->GetTeamId() != TEAM_NEUTRAL)
+                     {
+                         SendWrongFactionNotice();
+                         return;
+diff --git a/src/server/game/Handlers/GroupHandler.cpp b/src/server/game/Handlers/GroupHandler.cpp
+index 5624c6963..2474a6aa2 100644
+--- a/src/server/game/Handlers/GroupHandler.cpp
++++ b/src/server/game/Handlers/GroupHandler.cpp
+@@ -116,7 +116,11 @@ void WorldSession::HandleGroupInviteOpcode(WorldPacket& recvData)
+     }
+ 
+     // can't group with
+-    if (!invitingPlayer->IsGameMaster() && !sWorld->getBoolConfig(CONFIG_ALLOW_TWO_SIDE_INTERACTION_GROUP) && invitingPlayer->GetTeamId() != invitedPlayer->GetTeamId())
++    if (!invitingPlayer->IsGameMaster() &&
++        !sWorld->getBoolConfig(CONFIG_ALLOW_TWO_SIDE_INTERACTION_GROUP) &&
++        invitingPlayer->GetTeamId() != invitedPlayer->GetTeamId() &&
++        invitingPlayer->GetTeamId() != TEAM_NEUTRAL &&
++        invitedPlayer->GetTeamId() != TEAM_NEUTRAL)
+     {
+         SendPartyResult(PARTY_OP_INVITE, membername, ERR_PLAYER_WRONG_FACTION);
+         return;
+diff --git a/src/server/game/Handlers/PetitionsHandler.cpp b/src/server/game/Handlers/PetitionsHandler.cpp
+index 03b847564..57895487c 100644
+--- a/src/server/game/Handlers/PetitionsHandler.cpp
++++ b/src/server/game/Handlers/PetitionsHandler.cpp
+@@ -455,7 +455,11 @@ void WorldSession::HandlePetitionSignOpcode(WorldPacket& recvData)
+     }
+     else
+     {
+-        if (!sWorld->getBoolConfig(CONFIG_ALLOW_TWO_SIDE_INTERACTION_GUILD) && GetPlayer()->GetTeamId() != sCharacterCache->GetCharacterTeamByGuid(petition->ownerGuid))
++		TeamId ownerTeam = static_cast<TeamId>(sCharacterCache->GetCharacterTeamByGuid(petition->ownerGuid));
++        if (!sWorld->getBoolConfig(CONFIG_ALLOW_TWO_SIDE_INTERACTION_GUILD)&&
++			ownerTeam != TEAM_NEUTRAL &&
++			 GetPlayer()->GetTeamId() != sCharacterCache->GetCharacterTeamByGuid(petition->ownerGuid)&&
++			 !GetPlayer()->IsNeutralRace())
+         {
+             Guild::SendCommandResult(this, GUILD_COMMAND_CREATE, ERR_GUILD_NOT_ALLIED);
+             return;
+@@ -617,7 +621,10 @@ void WorldSession::HandleOfferPetitionOpcode(WorldPacket& recvData)
+     }
+     else
+     {
+-        if (GetPlayer()->GetTeamId() != player->GetTeamId() && !sWorld->getBoolConfig(CONFIG_ALLOW_TWO_SIDE_INTERACTION_GUILD))
++        if (GetPlayer()->GetTeamId() != player->GetTeamId() && 
++		
++		!sWorld->getBoolConfig(CONFIG_ALLOW_TWO_SIDE_INTERACTION_GUILD) &&
++		!GetPlayer()->IsNeutralRace() && !player->IsNeutralRace())
+         {
+             Guild::SendCommandResult(this, GUILD_COMMAND_CREATE, ERR_GUILD_NOT_ALLIED);
+             return;
+diff --git a/src/server/game/Loot/LootMgr.cpp b/src/server/game/Loot/LootMgr.cpp
+index 269a6df97..7440117d7 100644
+--- a/src/server/game/Loot/LootMgr.cpp
++++ b/src/server/game/Loot/LootMgr.cpp
+@@ -443,8 +443,8 @@ bool LootItem::AllowedForPlayer(Player const* player, ObjectGuid source) const
+         return false;
+ 
+     // not show loot for not own team
+-    bool otherFactionItem = (pProto->HasFlag2(ITEM_FLAG2_FACTION_HORDE) && player->GetTeamId(true) != TEAM_HORDE) ||
+-        (pProto->HasFlag2(ITEM_FLAG2_FACTION_ALLIANCE) && player->GetTeamId(true) != TEAM_ALLIANCE);
++    bool otherFactionItem = !player->IsNeutralRace() && ((pProto->HasFlag2(ITEM_FLAG2_FACTION_HORDE) && player->GetTeamId(true) != TEAM_HORDE) ||
++        (pProto->HasFlag2(ITEM_FLAG2_FACTION_ALLIANCE) && player->GetTeamId(true) != TEAM_ALLIANCE));
+ 
+     if (otherFactionItem && !sScriptMgr->CanLootOtherFactionItem(player, pProto, source))
+         return false;
+diff --git a/src/server/game/OutdoorPvP/OutdoorPvP.cpp b/src/server/game/OutdoorPvP/OutdoorPvP.cpp
+index 6ea63c3ab..302b19dc4 100644
+--- a/src/server/game/OutdoorPvP/OutdoorPvP.cpp
++++ b/src/server/game/OutdoorPvP/OutdoorPvP.cpp
+@@ -34,6 +34,7 @@ OPvPCapturePoint::OPvPCapturePoint(OutdoorPvP* pvp) :
+ 
+ bool OPvPCapturePoint::HandlePlayerEnter(Player* player)
+ {
++    if (player->GetTeamId() == TEAM_NEUTRAL) return false;
+     if (_capturePoint)
+     {
+         player->SendUpdateWorldState(_capturePoint->GetGOInfo()->capturePoint.worldState1, 1);
+@@ -41,7 +42,7 @@ bool OPvPCapturePoint::HandlePlayerEnter(Player* player)
+         player->SendUpdateWorldState(_capturePoint->GetGOInfo()->capturePoint.worldstate3, _neutralValuePct);
+     }
+ 
+-    return _activePlayers[player->GetTeamId()].insert(player->GetGUID()).second;
++    return _activePlayers[player->GetSafeTwoSideTeamId()].insert(player->GetGUID()).second;
+ }
+ 
+ void OPvPCapturePoint::HandlePlayerLeave(Player* player)
+@@ -51,7 +52,7 @@ void OPvPCapturePoint::HandlePlayerLeave(Player* player)
+         player->SendUpdateWorldState(_capturePoint->GetGOInfo()->capturePoint.worldState1, 0);
+     }
+ 
+-    _activePlayers[player->GetTeamId()].erase(player->GetGUID());
++    _activePlayers[player->GetSafeTwoSideTeamId()].erase(player->GetGUID());
+ }
+ 
+ void OPvPCapturePoint::SendChangePhase()
+@@ -277,7 +278,7 @@ OutdoorPvP::~OutdoorPvP()
+ 
+ void OutdoorPvP::HandlePlayerEnterZone(Player* player, uint32 /*zone*/)
+ {
+-    _players[player->GetTeamId()].insert(player->GetGUID());
++    _players[player->GetSafeTwoSideTeamId()].insert(player->GetGUID());
+ }
+ 
+ void OutdoorPvP::HandlePlayerLeaveZone(Player* player, uint32 /*zone*/)
+@@ -294,7 +295,7 @@ void OutdoorPvP::HandlePlayerLeaveZone(Player* player, uint32 /*zone*/)
+         SendRemoveWorldStates(player);
+     }
+ 
+-    _players[player->GetTeamId()].erase(player->GetGUID());
++    _players[player->GetSafeTwoSideTeamId()].erase(player->GetGUID());
+     LOG_DEBUG("outdoorpvp", "OutdoorPvP: Player {} left an outdoorpvp zone", player->GetName());
+ }
+ 
+@@ -342,13 +343,14 @@ bool OPvPCapturePoint::Update(uint32 diff)
+     for (auto& itr : players)
+     {
+         Player* const player = itr;
+-        if (player->IsOutdoorPvPActive())
++        if (player->IsOutdoorPvPActive() && player->GetTeamId() != TEAM_NEUTRAL)
+         {
+-            if (_activePlayers[player->GetTeamId()].insert(player->GetGUID()).second)
++            if (_activePlayers[player->GetSafeTwoSideTeamId()].insert(player->GetGUID()).second)
+                 HandlePlayerEnter(itr);
+         }
+     }
+ 
++
+     // get the difference of numbers
+     float factDiff = (((float)_activePlayers[0].size() - (float)_activePlayers[1].size()) * float(diff) / OUTDOORPVP_OBJECTIVE_UPDATE_INTERVAL) * sWorld->getFloatConfig(CONFIG_OUTDOOR_PVP_CAPTURE_RATE);
+     if (factDiff == 0.f)
+@@ -540,7 +542,7 @@ bool OutdoorPvP::IsInsideObjective(Player* player) const
+ 
+ bool OPvPCapturePoint::IsInsideObjective(Player* player) const
+ {
+-    PlayerSet const& plSet = _activePlayers[player->GetTeamId()];
++    PlayerSet const& plSet = _activePlayers[player->GetSafeTwoSideTeamId()];
+     return plSet.find(player->GetGUID()) != plSet.end();
+ }
+ 
+@@ -646,7 +648,7 @@ void OutdoorPvP::RegisterZone(uint32 zoneId)
+ 
+ bool OutdoorPvP::HasPlayer(Player const* player) const
+ {
+-    PlayerSet const& plSet = _players[player->GetTeamId()];
++    PlayerSet const& plSet = _players[player->GetSafeTwoSideTeamId()];
+     return plSet.find(player->GetGUID()) != plSet.end();
+ }
+ 
+diff --git a/src/server/game/Reputation/ReputationMgr.cpp b/src/server/game/Reputation/ReputationMgr.cpp
+index 4c1c9eb65..d9de565a8 100644
+--- a/src/server/game/Reputation/ReputationMgr.cpp
++++ b/src/server/game/Reputation/ReputationMgr.cpp
+@@ -98,18 +98,22 @@ int32 ReputationMgr::GetBaseReputation(FactionEntry const* factionEntry) const
+     for (int i = 0; i < 4; i++)
+     {
+         if ((factionEntry->BaseRepRaceMask[i] & raceMask  ||
+-                (factionEntry->BaseRepRaceMask[i] == 0  &&
+-                 factionEntry->BaseRepClassMask[i] != 0)) &&
+-                (factionEntry->BaseRepClassMask[i] & classMask ||
+-                 factionEntry->BaseRepClassMask[i] == 0))
++            (factionEntry->BaseRepRaceMask[i] == 0  &&
++            factionEntry->BaseRepClassMask[i] != 0)) &&
++            (factionEntry->BaseRepClassMask[i] & classMask ||
++            factionEntry->BaseRepClassMask[i] == 0))
++        {
++            // 高等精灵对任何阵营的初始基础声望不低于 0（消除 -42000/-3000 敌对负值底薪）
++            if (_player->IsNeutralRace() && factionEntry->BaseRepValue[i] < 0) return 0;
+ 
+             return factionEntry->BaseRepValue[i];
++        }
+     }
+ 
+-    // in faction.dbc exist factions with (RepListId >=0, listed in character reputation list) with all BaseRepRaceMask[i] == 0
+     return 0;
+ }
+ 
++
+ int32 ReputationMgr::GetReputation(FactionEntry const* factionEntry) const
+ {
+     // Faction without recorded reputation. Just ignore.
+@@ -152,16 +156,21 @@ uint32 ReputationMgr::GetDefaultStateFlags(FactionEntry const* factionEntry) con
+     for (int i = 0; i < 4; i++)
+     {
+         if ((factionEntry->BaseRepRaceMask[i] & raceMask  ||
+-                (factionEntry->BaseRepRaceMask[i] == 0  &&
+-                 factionEntry->BaseRepClassMask[i] != 0)) &&
+-                (factionEntry->BaseRepClassMask[i] & classMask ||
+-                 factionEntry->BaseRepClassMask[i] == 0))
+-
+-            return factionEntry->ReputationFlags[i];
++            (factionEntry->BaseRepRaceMask[i] == 0  &&
++            factionEntry->BaseRepClassMask[i] != 0)) &&
++            (factionEntry->BaseRepClassMask[i] & classMask ||
++            factionEntry->BaseRepClassMask[i] == 0))
++        {
++            uint32 flags = factionEntry->ReputationFlags[i];
++            // 高等精灵剥离初始的“交战”和“强制隐藏”标志
++           if (_player->IsNeutralRace()) flags &= ~(FACTION_FLAG_AT_WAR | FACTION_FLAG_INVISIBLE_FORCED);
++            return flags;
++        }
+     }
+     return 0;
+ }
+ 
++
+ void ReputationMgr::SendForceReactions()
+ {
+     WorldPacket data;
+@@ -464,11 +473,11 @@ void ReputationMgr::SetVisible(FactionTemplateEntry const* factionTemplateEntry)
+         return;
+ 
+     if (FactionEntry const* factionEntry = sFactionStore.LookupEntry(factionTemplateEntry->faction))
+-        // Never show factions of the opposing team
+-        if (!(factionEntry->BaseRepRaceMask[1] & _player->getRaceMask() && factionEntry->BaseRepValue[1] == Reputation_Bottom))
++        if (_player->IsNeutralRace() || !(factionEntry->BaseRepRaceMask[1] & _player->getRaceMask() && factionEntry->BaseRepValue[1] == Reputation_Bottom))
+             SetVisible(factionEntry);
+ }
+ 
++
+ void ReputationMgr::SetVisible(FactionEntry const* factionEntry)
+ {
+     if (factionEntry->reputationListID < 0)
+@@ -483,15 +492,15 @@ void ReputationMgr::SetVisible(FactionEntry const* factionEntry)
+ 
+ void ReputationMgr::SetVisible(FactionState* faction)
+ {
+-    // always invisible or hidden faction can't be make visible
+-    // except if faction has FACTION_FLAG_SPECIAL
+-    if (faction->Flags & (FACTION_FLAG_INVISIBLE_FORCED | FACTION_FLAG_HIDDEN) && !(faction->Flags & FACTION_FLAG_SPECIAL))
++    if (_player->IsNeutralRace() && (faction->Flags & (FACTION_FLAG_INVISIBLE_FORCED | FACTION_FLAG_HIDDEN)) && !(faction->Flags & FACTION_FLAG_SPECIAL))
+         return;
+ 
+-    // already set
+     if (faction->Flags & FACTION_FLAG_VISIBLE)
+         return;
+ 
++    if (_player->IsNeutralRace())
++        faction->Flags &= ~(FACTION_FLAG_INVISIBLE_FORCED | FACTION_FLAG_HIDDEN);
++
+     faction->Flags |= FACTION_FLAG_VISIBLE;
+     faction->needSend = true;
+     faction->needSave = true;
+@@ -501,14 +510,14 @@ void ReputationMgr::SetVisible(FactionState* faction)
+     SendVisible(faction);
+ }
+ 
++
+ void ReputationMgr::SetAtWar(RepListID repListID, bool on)
+ {
+     FactionStateList::iterator itr = _factions.find(repListID);
+     if (itr == _factions.end())
+         return;
+ 
+-    // always invisible or hidden faction can't change war state
+-    if (itr->second.Flags & (FACTION_FLAG_INVISIBLE_FORCED | FACTION_FLAG_HIDDEN))
++    if (!_player->IsNeutralRace() && (itr->second.Flags & (FACTION_FLAG_INVISIBLE_FORCED | FACTION_FLAG_HIDDEN)))
+         return;
+ 
+     SetAtWar(&itr->second, on);
+diff --git a/src/server/game/Scripting/ScriptDefines/PlayerScript.cpp b/src/server/game/Scripting/ScriptDefines/PlayerScript.cpp
+index a904b788c..656a57639 100644
+--- a/src/server/game/Scripting/ScriptDefines/PlayerScript.cpp
++++ b/src/server/game/Scripting/ScriptDefines/PlayerScript.cpp
+@@ -282,6 +282,11 @@ void ScriptMgr::OnPlayerUpdateZone(Player* player, uint32 newZone, uint32 newAre
+     CALL_ENABLED_HOOKS(PlayerScript, PLAYERHOOK_ON_UPDATE_ZONE, script->OnPlayerUpdateZone(player, newZone, newArea));
+ }
+ 
++void ScriptMgr::OnPlayerJoinNeutralQueue(Player* player, uint8 queueType)
++{
++    CALL_ENABLED_HOOKS(PlayerScript, PLAYERHOOK_ON_JOIN_NEUTRAL_QUEUE, script->OnPlayerJoinNeutralQueue(player, queueType));
++}
++
+ void ScriptMgr::OnPlayerUpdateArea(Player* player, uint32 oldArea, uint32 newArea)
+ {
+     CALL_ENABLED_HOOKS(PlayerScript, PLAYERHOOK_ON_UPDATE_AREA, script->OnPlayerUpdateArea(player, oldArea, newArea));
+diff --git a/src/server/game/Scripting/ScriptDefines/PlayerScript.h b/src/server/game/Scripting/ScriptDefines/PlayerScript.h
+index 689aa0c0a..4c23e7b5e 100644
+--- a/src/server/game/Scripting/ScriptDefines/PlayerScript.h
++++ b/src/server/game/Scripting/ScriptDefines/PlayerScript.h
+@@ -86,6 +86,7 @@ enum PlayerHook
+     PLAYERHOOK_ON_SAVE,
+     PLAYERHOOK_ON_BIND_TO_INSTANCE,
+     PLAYERHOOK_ON_UPDATE_ZONE,
++	PLAYERHOOK_ON_JOIN_NEUTRAL_QUEUE,
+     PLAYERHOOK_ON_UPDATE_AREA,
+     PLAYERHOOK_ON_MAP_CHANGED,
+     PLAYERHOOK_ON_BEFORE_TELEPORT,
+@@ -388,6 +389,9 @@ public:
+     // Called when a player switches to a new zone
+     virtual void OnPlayerUpdateZone(Player* /*player*/, uint32 /*newZone*/, uint32 /*newArea*/) { }
+ 
++	// Called when a player with TEAM_NEUTRAL attempts to join a two-sided queue (1=BG, 2=Arena, 3=LFG)
++	virtual void OnPlayerJoinNeutralQueue(Player* /*player*/, uint8 /*queueType*/) { }
++
+     // Called when a player switches to a new area (more accurate than UpdateZone)
+     virtual void OnPlayerUpdateArea(Player* /*player*/, uint32 /*oldArea*/, uint32 /*newArea*/) { }
+ 
+diff --git a/src/server/game/Scripting/ScriptMgr.h b/src/server/game/Scripting/ScriptMgr.h
+index 22970c2d8..9f003a041 100644
+--- a/src/server/game/Scripting/ScriptMgr.h
++++ b/src/server/game/Scripting/ScriptMgr.h
+@@ -344,6 +344,7 @@ public: /* PlayerScript */
+     void OnPlayerFailedDelete(ObjectGuid guid, uint32 accountId);
+     void OnPlayerBindToInstance(Player* player, Difficulty difficulty, uint32 mapid, bool permanent);
+     void OnPlayerUpdateZone(Player* player, uint32 newZone, uint32 newArea);
++	void OnPlayerJoinNeutralQueue(Player* player, uint8 queueType);
+     void OnPlayerUpdateArea(Player* player, uint32 oldArea, uint32 newArea);
+     bool OnPlayerBeforeTeleport(Player* player, uint32 mapid, float x, float y, float z, float orientation, uint32 options, Unit* target);
+     void OnPlayerUpdateFaction(Player* player);
+diff --git a/src/server/scripts/Northrend/FrozenHalls/ForgeOfSouls/instance_forge_of_souls.cpp b/src/server/scripts/Northrend/FrozenHalls/ForgeOfSouls/instance_forge_of_souls.cpp
+index 1018af3ff..4e854368d 100644
+--- a/src/server/scripts/Northrend/FrozenHalls/ForgeOfSouls/instance_forge_of_souls.cpp
++++ b/src/server/scripts/Northrend/FrozenHalls/ForgeOfSouls/instance_forge_of_souls.cpp
+@@ -145,7 +145,7 @@ public:
+                 return;
+ 
+             for (OutroPosition const& outro : OutroPositions)
+-                if (Creature* summon = instance->SummonCreature(outro.Entry[teamId], outro.StartPosition))
++                if (Creature* summon = instance->SummonCreature(outro.Entry[teamId == TEAM_HORDE ? TEAM_HORDE : TEAM_ALLIANCE], outro.StartPosition))
+                     summon->GetMotionMaster()->MoveWaypoint(outro.PathId, false);
+         }
+ 
+diff --git a/src/server/scripts/OutdoorPvP/OutdoorPvPNA.cpp b/src/server/scripts/OutdoorPvP/OutdoorPvPNA.cpp
+index 94f8bf44f..a62590bbf 100644
+--- a/src/server/scripts/OutdoorPvP/OutdoorPvPNA.cpp
++++ b/src/server/scripts/OutdoorPvP/OutdoorPvPNA.cpp
+@@ -619,9 +619,9 @@ bool OPvPCapturePointNA::Update(uint32 diff)
+ 
+     for (Player* player : players)
+     {
+-        if (player->IsOutdoorPvPActive())
++        if (player->IsOutdoorPvPActive() && player->GetTeamId() != TEAM_NEUTRAL)
+         {
+-            if (_activePlayers[player->GetTeamId()].insert(player->GetGUID()).second)
++            if (_activePlayers[player->GetSafeTwoSideTeamId()].insert(player->GetGUID()).second)
+                 HandlePlayerEnter(player);
+         }
+     }
+diff --git a/src/server/scripts/Pet/pet_generic.cpp b/src/server/scripts/Pet/pet_generic.cpp
+index 02e9da703..4a44ac78c 100644
+--- a/src/server/scripts/Pet/pet_generic.cpp
++++ b/src/server/scripts/Pet/pet_generic.cpp
+@@ -266,7 +266,7 @@ struct npc_pet_gen_argent_pony_bridle : public ScriptedAI
+ 
+                     TeamId team = player->GetTeamId(true);
+                     for (uint8 i = 0; i < MAX_ARGENT_PONY_PENNANTS; ++i)
+-                        if (player->HasAchieved(argentPonyPennants[team][i].achievement))
++                        if (player->HasAchieved(argentPonyPennants[team == TEAM_HORDE ? TEAM_HORDE : TEAM_ALLIANCE][i].achievement))
+                             _pennantMask |= 1 << i;
+                 }
+ 
+@@ -382,7 +382,7 @@ struct npc_pet_gen_argent_pony_bridle : public ScriptedAI
+             default:
+                 if (action >= GOSSIP_ACTION_PENNANT && action < GOSSIP_ACTION_PENNANT + MAX_ARGENT_PONY_PENNANTS)
+                 {
+-                    ArgentPonyPennant const& pennant = argentPonyPennants[player->GetTeamId(true)][action - GOSSIP_ACTION_PENNANT];
++                    ArgentPonyPennant const& pennant = argentPonyPennants[player->GetSafeTwoSideTeamId()][action - GOSSIP_ACTION_PENNANT];
+                     DoAction(pennant.pennantSpell);
+                     DoCastSelf(pennant.helperSpell, true);
+                 }

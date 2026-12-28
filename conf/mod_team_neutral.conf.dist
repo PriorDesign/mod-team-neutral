@@ -1,0 +1,52 @@
+#### 4. `conf/mod_team_neutral.conf.dist`（标准服务端配置模板）
+```ini
+[worldserver]
+
+########################################
+# mod-team-neutral Configuration
+########################################
+
+#
+#    TeamNeutral.Enable
+#        Description: Enable or disable the true neutral faction (TEAM_NEUTRAL) system.
+#        Default:     1 - (Enabled)
+#                     0 - (Disabled)
+#
+
+TeamNeutral.Enable = 1
+
+#
+#    TeamNeutral.FactionTemplate
+#        Description: FactionTemplate.dbc ID assigned to neutral races in the open world.
+#        Default:     2500
+#
+
+TeamNeutral.FactionTemplate = 2500
+
+#
+#    TeamNeutral.MercenaryTabard.Enable
+#        Description: Allow neutral races to temporarily adopt Alliance or Horde stance by equipping faction tabards.
+#        Default:     1 - (Enabled)
+#                     0 - (Disabled)
+#
+
+TeamNeutral.MercenaryTabard.Enable = 1
+
+#
+#    TeamNeutral.GrantDualLanguages
+#        Description: Automatically grant Common (668) and Orcish (669) at 300/300 skill to neutral races on create/login.
+#        Default:     1 - (Enabled)
+#                     0 - (Disabled)
+#
+
+TeamNeutral.GrantDualLanguages = 1
+
+#
+#    TeamNeutral.Battleground.AllianceFaction
+#    TeamNeutral.Battleground.HordeFaction
+#        Description: Temporary FactionTemplate IDs assigned when entering Battlegrounds, Arenas, or active Wintergrasp.
+#        Default:     1 (Alliance) / 2 (Horde)
+#
+
+TeamNeutral.Battleground.AllianceFaction = 1
+TeamNeutral.Battleground.HordeFaction = 2
