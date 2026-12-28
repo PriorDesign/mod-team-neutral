@@ -56,7 +56,7 @@
 ### **dbc文件：**
 
 请参考目前最完善的自定义种族制作教程  
-Hextv：https://github.com
+Hextv：[https://github.com](https://github.com/Hextv/Adding-a-New-Race-Step-by-Step-Tutorial-3.3.5)
 
 大体了解基本文件结构和每行每列作用后就可以开始对现有的自定义种族进行修改了。  
 主要涉及ChrRaces.dbc，FactionTemplate.dbc，Faction.dbc还有SkillLineAbility.dbc如果你需要同时学会通用语和兽人语的话。
