@@ -2,7 +2,9 @@ This is a module for AzerothCore that transforms TEAM_NEUTRAL into a playable fa
 From a former Neutral Pandaren.
 
 ---
+**[简体中文](README.md)** | **English**
 
+---
 ## Description
 
 In vanilla 3.3.5a Wrath of the Lich King, neither the client nor the server had sufficient support for neutral factions to allow a purely neutral character to play normally. It wasn't until the introduction of the Pandaren race in 5.0 that Blizzard allowed races with a value of 2 in the 14th column "ALLIANCE" of ChrRaces.dbc to appear on the character creation screen—and even then, they still couldn't participate in core gameplay mechanics (from a former Neutral Pandaren). This module primarily completes the logic for the neutral faction (TEAM_NEUTRAL), legalizes the faction enum, and provides a mercenary mechanism that switches between "Alliance", "Horde", and "Neutral" stances based on equipped tabards. Systems that neutral characters interact with in World of Warcraft—such as Battlegrounds, Arenas, and Random Dungeon queues—are now in a fully functional state.
