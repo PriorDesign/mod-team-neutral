@@ -13,7 +13,7 @@ The module needs to be placed under the `modules` directory of the official core
 
 The module itself does not include ready-to-use neutral races; you need to install a custom race mod yourself and manually modify it into a neutral faction template. The files that require manual modification are `ChrRaces.dbc`, `FactionTemplate.dbc`, and `Faction.dbc` on both the server and local client. For database-related content, you can reuse the SQL files from various custom race mods to manually unlock quests, equipment, and mounts bound to Horde or Alliance races. Items that simply specify faction restrictions are already allowed for neutral races by the core patch.
 
-To keep the repository clean, database and DBC modification tools outside of `team-neutral-core.patch` can be found in the `tools-neutral-race-for-azerothcore` repository（empty for now）.
+To keep the repository clean, database and DBC modification tools outside of `team-neutral-core.patch` can be found in the [tools-neutral-race-for-azerothcore](https://github.com/PriorDesign/tools-neutral-race-for-azerothcore) repository（empty for now）.
 
 ---
 
