@@ -55,7 +55,7 @@ Divided into two parts: DBC files and MySQL database. The former handles the bas
 ### **DBC Files:**
 
 Please refer to the most comprehensive custom race creation tutorial currently available:  
-Hextv: https://github.com
+Hextv: [Portal](https://github.com/Hextv/Adding-a-New-Race-Step-by-Step-Tutorial-3.3.5)
 
 Once you have a general understanding of the basic file structures and the role of each row and column, you can start modifying your existing custom race.  
 This mainly involves `ChrRaces.dbc`, `FactionTemplate.dbc`, `Faction.dbc`, and `SkillLineAbility.dbc` (if you want to learn both Common and Orcish simultaneously).
