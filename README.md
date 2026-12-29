@@ -16,7 +16,7 @@
 
 模块对中立种族的判定只看服务端中ChrRace.dbc中第十四列“ALLIANCE”的数值，为“2”即认定中立种族角色。
 
-为保证仓库整洁，team-neutral-core.patch核心补丁以外的数据库和dbc修改工具可从[tools-neutral-race-for-azerothcore](https://github.com/PriorDesign/tools-neutral-race-for-azerothcore)仓库中找到（29日晚上线）。
+为保证仓库整洁，team-neutral-core.patch核心补丁以外的数据库和自动化dbc修改工具可从[tools-neutral-race-for-azerothcore](https://github.com/PriorDesign/tools-neutral-race-for-azerothcore)仓库中找到。
 
 ---
 
@@ -69,7 +69,8 @@ make -j $(nproc) && make install
 ## 修改教程
 
 分为dbc文件，mysql数据库，两部分。前者负责种族和阵营对外关系的底本，决定是否能和平相处，后者主要参与对阵营限定物品如任务、坐骑、装备的解锁。
-考虑到与其他模块的兼容性，如果服务端的dbc文件是enUS的，那么最好保持
+考虑到与其他模块的兼容性，如果服务端的dbc文件是enUS的，那么最好保持。
+[自动化工具传送门](https://github.com/PriorDesign/tools-neutral-race-for-azerothcore)，涵盖模块对三个dbc文件的全部修改需求，手动修改的话请继续阅读。
 
 **注意！中立种族mod一定要已经编译通过、可用了再进行修改！**
 
