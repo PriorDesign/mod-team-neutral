@@ -45,8 +45,25 @@
 
 3. 进入中立玩家十字军试炼团本的联盟和角色可能如允许团本混排一样看不到对立阵营装备的拾取。
 
+
 ---
 
+## 使用方法
+克隆仓库到核心源码根目录下的modules目录，给核心打patch，编译核心。
+
+### **Patch：**
+将克隆下来的mod-team-neutral文件夹下的team-neutral-core.patch文件移动到源码根目录，打开终端，运行如下命令。
+```
+git apply team-neutral-core.patch
+```
+### **编译：**
+在azerothcore-wotlk源码根目录运行标准编译命令即可。
+```
+rm -rf build && mkdir build && cd build && \
+cmake ../ -DCMAKE_INSTALL_PREFIX=$HOME/azeroth-server/ -DCMAKE_C_COMPILER=/usr/bin/clang -DCMAKE_CXX_COMPILER=/usr/bin/clang++ -DWITH_WARNINGS=1 -DTOOLS_BUILD=all -DSCRIPTS=static -DMODULES=static -DNOPCH=1 && \
+make -j $(nproc) && make install
+```
+---
 ## 修改教程
 
 分为dbc文件，mysql数据库，两部分。前者负责种族和阵营对外关系的底本，决定是否能和平相处，后者主要参与对阵营限定物品如任务、坐骑、装备的解锁。
@@ -55,22 +72,19 @@
 
 ### **dbc文件：**
 
-请参考目前最完善的自定义种族制作教程  
+请参考目前最完善的自定义种族制作教程，大体了解基本文件结构和每行每列作用后再进行操作。  
 Hextv：[传送门](https://github.com/Hextv/Adding-a-New-Race-Step-by-Step-Tutorial-3.3.5)
-
-大体了解基本文件结构和每行每列作用后就可以开始对现有的自定义种族进行修改了。  
 主要涉及ChrRaces.dbc，FactionTemplate.dbc，Faction.dbc还有SkillLineAbility.dbc如果你需要同时学会通用语和兽人语的话。
 
 **ChrRaces.dbc：**  
-决定了该种族在底层引擎中的阵营归属、默认生物模板以及客户端建号界面的归类位置，单纯修改已经完成的自定义种族mod操作会比较简单。  
-第三列FactionID是阵营模板id，决定了游戏内实际的敌对关系，填在FactionTemplate.dbc中新增的，实际决定角色的友好范围。  
-第 14 列的“alliance”是暴雪判定阵营的真实入口，0代表联盟、1代表部落、2代表中立，现在服务端依据这个数值响来应阵营判断。
+决定了该种族在底层引擎中的阵营归属、默认生物模板以及客户端建号界面的归类位置。需要修改的有两项，第三列FactionID，第 14 列的“alliance”。
+第三列FactionID是派系模板id，决定了游戏内实际的敌对关系和友好范围。第 14 列的“alliance”是暴雪判定阵营的真实入口，0代表联盟、1代表部落、2代表中立，打了team-neutral-core.patch后服务端将依据这个数值而非传统的通用语、兽人语的1和7进行判定。
+比如想定义一个对双方都友好的中立种族就在第三列的FactionID填一个在FactionTemplate.dbc中未被占用的新派系模板id,第十四列填2设定中立阵营。
 
 **FactionTemplate.dbc：**  
 储存着所有阵营的敌对关系模板。要实现中立种族需要新建自定义阵营模板（如 ID = 2500），用于定义中立角色在世界中的双边主城友好与野外怪物敌对规则。  
-如 `[2500, 0, 72, 1, 6, 8, 0, 0, 0, 0, 469, 67, 0, 0]` 这列数据，d=2500，对联盟部落全部友善，只对野外怪物敌对。  
-在服务端中使用没问题，第二列的0在客户端dbc中使用时“解除徽记”动作会崩溃掉游戏，所以要么指向原版Faction.dbc中的阵营，要么自己于Faction.dbc中建立自己的主城声望，不影响实际敌对。  
-比如 `[2500, 1094, 72, 1, 6, 8, 0, 0, 0, 0, 469, 67, 0, 0]`，1094是原版银色盟约阵营，不会影响与联盟和部落的敌对关系。
+对联盟部落全部友善，只对野外怪物敌对可以直接使用这一列数据，导入时记得关闭MyDbcEditor的隐藏列功能。`[2500, 1094, 72, 1, 6, 8, 0, 0, 0, 0, 469, 67, 0, 0]` ，新增id=2500，第二列1094指向银色盟约，可以改成任何原版Faction.dbc中的阵营，或者自己于Faction.dbc中建立独属于新种族自己的主城声望，不影响实际敌对/友好关系。  
+需要说明的是，第二列可以设定为不绑定任何派系的‘0’，在服务端中使用没问题，客户端dbc中使用时战场内指向地方未释放灵魂玩家的“解除徽记”动作会崩溃掉游戏。  
 
 **SkillLineAbility.dbc：**  
 决定了语言的可用性，否则即使.learn添加了通用语/兽人语看相关语言文本也还是乱码。  
@@ -78,7 +92,7 @@ Hextv：[传送门](https://github.com/Hextv/Adding-a-New-Race-Step-by-Step-Tuto
 
 ### **数据库：**
 
-简易方案如下：
+更深层次的阵营限定已经在核心patch中放行了，数据库中设定的通过限定种族来
 
 解锁部落阵营的限定任务
 ```sql
