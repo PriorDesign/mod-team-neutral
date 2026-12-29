@@ -465,35 +465,164 @@ index fc1792248..6d41556e5 100644
          return;
      }
 diff --git a/src/server/game/Handlers/BattleGroundHandler.cpp b/src/server/game/Handlers/BattleGroundHandler.cpp
-index 398502b39..dd5dd7b93 100644
+index 398502b39..052234605 100644
 --- a/src/server/game/Handlers/BattleGroundHandler.cpp
 +++ b/src/server/game/Handlers/BattleGroundHandler.cpp
-@@ -71,6 +71,12 @@ void WorldSession::SendBattleGroundList(ObjectGuid guid, BattlegroundTypeId bgTy
+@@ -34,6 +34,94 @@
+ #include "WorldPacket.h"
+ #include "WorldSession.h"
  
- void WorldSession::HandleBattlemasterJoinOpcode(WorldPacket& recvData)
- {
-+    if (_player->GetTeamId() == TEAM_NEUTRAL)
++namespace
++{
++    // Resolve effective queue team for solo or grouped players involving TEAM_NEUTRAL.
++    // Returns TEAM_NEUTRAL only when the group has conflicting Alliance and Horde members.
++    TeamId ResolveNeutralQueueTeam(Player* leader, Group* grp)
 +    {
-+        recvData.rfinish();
-+        sScriptMgr->OnPlayerJoinNeutralQueue(_player, 1);
-+        return;
++        bool hasAlliance = false;
++        bool hasHorde    = false;
++
++        auto checkMember = [&](Player* member)
++        {
++            if (!member)
++                return;
++            if (member->GetTeamId() == TEAM_ALLIANCE)
++                hasAlliance = true;
++            else if (member->GetTeamId() == TEAM_HORDE)
++                hasHorde = true;
++        };
++
++        if (grp)
++        {
++            for (GroupReference* itr = grp->GetFirstMember(); itr != nullptr; itr = itr->next())
++                checkMember(itr->GetSource());
++        }
++        else
++        {
++            checkMember(leader);
++        }
++
++        // Conflicting stances in the same party (e.g. Alliance + Horde):
++        // Allow mixed queuing when two-side group interaction is enabled; otherwise block and warn.
++        if (hasAlliance && hasHorde)
++        {
++            if (!sWorld->getBoolConfig(CONFIG_ALLOW_TWO_SIDE_INTERACTION_GROUP))
++                return TEAM_NEUTRAL;
++
++            return urand(0, 1) ? TEAM_ALLIANCE : TEAM_HORDE;
++        }
++
++
++        if (hasAlliance)
++            return TEAM_ALLIANCE;
++        if (hasHorde)
++            return TEAM_HORDE;
++
++        // Pure neutral solo or pure neutral party: randomly assign Alliance or Horde (ideal for solo & Playerbot servers)
++        return urand(0, 1) ? TEAM_ALLIANCE : TEAM_HORDE;
 +    }
++
++    // RAII guard: temporarily assigns resolvedTeam to TEAM_NEUTRAL members during queue insertion,
++    // then immediately restores their open-world TEAM_NEUTRAL stance once queued.
++    class ScopedNeutralQueueTeamGuard
++    {
++    public:
++        ScopedNeutralQueueTeamGuard(Player* leader, Group* grp, TeamId targetTeam)
++        {
++            auto apply = [&](Player* member)
++            {
++                if (member && member->GetTeamId() == TEAM_NEUTRAL)
++                {
++                    member->setTeamId(targetTeam);
++                    _modifiedPlayers.push_back(member);
++                }
++            };
++
++            if (grp)
++            {
++                for (GroupReference* itr = grp->GetFirstMember(); itr != nullptr; itr = itr->next())
++                    apply(itr->GetSource());
++            }
++            else
++            {
++                apply(leader);
++            }
++        }
++
++        ~ScopedNeutralQueueTeamGuard()
++        {
++            for (Player* member : _modifiedPlayers)
++                if (member)
++                    member->setTeamId(TEAM_NEUTRAL);
++        }
++
++    private:
++        std::vector<Player*> _modifiedPlayers;
++    };
++}
++
+ void WorldSession::HandleBattlemasterHelloOpcode(WorldPacket& recvData)
+ {
      ObjectGuid guid;
-     uint32 bgTypeId_;
-     uint32 instanceId;
-@@ -705,6 +711,12 @@ void WorldSession::HandleBattlefieldStatusOpcode(WorldPacket& /*recvData*/)
+@@ -203,6 +291,11 @@ void WorldSession::HandleBattlemasterJoinOpcode(WorldPacket& recvData)
+             return;
+         }
  
- void WorldSession::HandleBattlemasterJoinArena(WorldPacket& recvData)
- {
-+    if (_player->GetTeamId() == TEAM_NEUTRAL)
-+    {
-+        recvData.rfinish();
-+        sScriptMgr->OnPlayerJoinNeutralQueue(_player, 2);
-+        return;
-+    }
-     LOG_DEBUG("network", "WORLD: CMSG_BATTLEMASTER_JOIN_ARENA");
++        TeamId queueTeam = _player->GetTeamId();
++        if (queueTeam == TEAM_NEUTRAL)
++            queueTeam = ResolveNeutralQueueTeam(_player, nullptr);
++
++        ScopedNeutralQueueTeamGuard teamGuard(_player, nullptr, queueTeam);
+         GroupQueueInfo* ginfo = bgQueue.AddGroup(_player, nullptr, bgTypeId, bracketEntry, 0, false, isPremade, 0, 0);
+         uint32 avgWaitTime = bgQueue.GetAverageQueueWaitTime(ginfo);
+         uint32 queueSlot = _player->AddBattlegroundQueueId(bgQueueTypeId);
+@@ -223,6 +316,16 @@ void WorldSession::HandleBattlemasterJoinOpcode(WorldPacket& recvData)
+         if (!grp || grp->GetLeaderGUID() != _player->GetGUID())
+             return;
  
-     ObjectGuid guid; // arena Battlemaster guid
++        TeamId resolvedTeam = ResolveNeutralQueueTeam(_player, grp);
++        if (resolvedTeam == TEAM_NEUTRAL)
++        {
++            recvData.rfinish();
++            sScriptMgr->OnPlayerJoinNeutralQueue(_player, 1);
++            return;
++        }
++
++        ScopedNeutralQueueTeamGuard teamGuard(_player, grp, resolvedTeam);
++
+         grp->DoForAllMembers([&err, bgQueueTypeId, bgQueueTypeIdRandom, bgTypeId](Player* member)
+         {
+             if (member->InBattlegroundQueueForBattlegroundQueueType(bgQueueTypeIdRandom)) // queued for random bg, so can't queue for anything else
+@@ -824,7 +927,13 @@ void WorldSession::HandleBattlemasterJoinArena(WorldPacket& recvData)
+         if (!_player->HasFreeBattlegroundQueueId())
+             return;
+ 
++        TeamId queueTeam = _player->GetTeamId();
++        if (queueTeam == TEAM_NEUTRAL)
++            queueTeam = ResolveNeutralQueueTeam(_player, nullptr);
++
++        ScopedNeutralQueueTeamGuard teamGuard(_player, nullptr, queueTeam);
+         GroupQueueInfo* ginfo = bgQueue.AddGroup(_player, nullptr, bgTypeId, bracketEntry, arenatype, isRated != 0, false, arenaRating, matchmakerRating, ateamId, previousOpponents);
++
+         uint32 avgWaitTime = bgQueue.GetAverageQueueWaitTime(ginfo);
+         uint32 queueSlot = _player->AddBattlegroundQueueId(bgQueueTypeId);
+ 
+@@ -844,6 +953,16 @@ void WorldSession::HandleBattlemasterJoinArena(WorldPacket& recvData)
+         if (!grp || grp->GetLeaderGUID() != _player->GetGUID())
+             return;
+ 
++        TeamId resolvedTeam = ResolveNeutralQueueTeam(_player, grp);
++        if (resolvedTeam == TEAM_NEUTRAL)
++        {
++            recvData.rfinish();
++            sScriptMgr->OnPlayerJoinNeutralQueue(_player, 2);
++            return;
++        }
++
++        ScopedNeutralQueueTeamGuard teamGuard(_player, grp, resolvedTeam);
++
+         // additional checks for rated arenas
+         if (isRated)
+         {
 diff --git a/src/server/game/Handlers/CharacterHandler.cpp b/src/server/game/Handlers/CharacterHandler.cpp
 index ce41c2d11..58a50fff3 100644
 --- a/src/server/game/Handlers/CharacterHandler.cpp

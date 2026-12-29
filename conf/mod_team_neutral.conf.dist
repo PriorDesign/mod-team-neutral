@@ -16,12 +16,14 @@
 TeamNeutral.Enable = 1
 
 #
-#    TeamNeutral.FactionTemplate
-#        Description: FactionTemplate.dbc ID assigned to neutral races in the open world.
+#    TeamNeutral.FallbackFactionTemplate
+#        Description: Fallback FactionTemplate.dbc ID assigned to neutral races in the open world
+#                     when their ChrRaces.dbc entry does not specify a valid FactionID (0).
+#                     You should always configure a valid dual-friendly template here as a safety fallback.
 #        Default:     2500
 #
 
-TeamNeutral.FactionTemplate = 2500
+TeamNeutral.FallbackFactionTemplate = 2500
 
 #
 #    TeamNeutral.MercenaryTabard.Enable

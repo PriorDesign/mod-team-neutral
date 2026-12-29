@@ -18,6 +18,7 @@
 #include "MapMgr.h"
 #include "InstanceSaveMgr.h"
 #include "Group.h"
+#include "Battleground.h"
 
 namespace
 {
@@ -27,8 +28,9 @@ namespace
 
     // Cached config values (loaded once on startup and on `.reload config`)
     bool   s_ModuleEnabled             = true;
-    uint32 s_NeutralFactionTemplate    = 2500;
+    uint32 s_FallbackNeutralFactionTemplate = 2500;
     bool   s_MercenaryTabardEnabled    = true;
+    bool   s_MercenaryTabardNotify     = true;
     bool   s_GrantDualLanguages        = true;
     uint32 s_BgAllianceFaction         = 1;
     uint32 s_BgHordeFaction            = 2;
@@ -81,16 +83,31 @@ namespace
 	
     void LoadModuleConfig()
     {
-        s_ModuleEnabled          = sConfigMgr->GetOption<bool>("TeamNeutral.Enable", true);
-        s_NeutralFactionTemplate = sConfigMgr->GetOption<uint32>("TeamNeutral.FactionTemplate", 2500);
-        s_MercenaryTabardEnabled = sConfigMgr->GetOption<bool>("TeamNeutral.MercenaryTabard.Enable", true);
-        s_GrantDualLanguages     = sConfigMgr->GetOption<bool>("TeamNeutral.GrantDualLanguages", true);
-        s_BgAllianceFaction      = sConfigMgr->GetOption<uint32>("TeamNeutral.Battleground.AllianceFaction", 1);
-        s_BgHordeFaction         = sConfigMgr->GetOption<uint32>("TeamNeutral.Battleground.HordeFaction", 2);
+        s_ModuleEnabled                  = sConfigMgr->GetOption<bool>("TeamNeutral.Enable", true);
+        s_FallbackNeutralFactionTemplate = sConfigMgr->GetOption<uint32>("TeamNeutral.FallbackFactionTemplate", 2500);
+        s_MercenaryTabardEnabled         = sConfigMgr->GetOption<bool>("TeamNeutral.MercenaryTabard.Enable", true);
+        s_MercenaryTabardNotify          = sConfigMgr->GetOption<bool>("TeamNeutral.MercenaryTabard.Notify", true);
+        s_GrantDualLanguages             = sConfigMgr->GetOption<bool>("TeamNeutral.GrantDualLanguages", true);
+        s_BgAllianceFaction              = sConfigMgr->GetOption<uint32>("TeamNeutral.Battleground.AllianceFaction", 1);
+        s_BgHordeFaction                 = sConfigMgr->GetOption<uint32>("TeamNeutral.Battleground.HordeFaction", 2);
     }
 
-    bool IsModuleEnabled()                 { return s_ModuleEnabled; }
-    uint32 GetNeutralFactionTemplate()     { return s_NeutralFactionTemplate; }
+    bool IsModuleEnabled() { return s_ModuleEnabled; }
+
+	uint32 GetRaceNativeFactionTemplate(Player* player)
+	{
+		if (player)
+		{
+			if (ChrRacesEntry const* rEntry = sChrRacesStore.LookupEntry(player->getRace()))
+				if (rEntry->FactionID > 0 && sFactionTemplateStore.LookupEntry(rEntry->FactionID))
+					return rEntry->FactionID;
+		}
+
+		if (s_FallbackNeutralFactionTemplate > 0 && sFactionTemplateStore.LookupEntry(s_FallbackNeutralFactionTemplate))
+			return s_FallbackNeutralFactionTemplate;
+
+		return 1665;
+	}
     uint32 GetBattlegroundAllianceFaction(){ return s_BgAllianceFaction; }
     uint32 GetBattlegroundHordeFaction()   { return s_BgHordeFaction; }
 
@@ -207,7 +224,30 @@ namespace
         // 2. 刷新当前区域的系统内置频道（综合 / 本地防务 / 交易等）
         player->UpdateLocalChannels(player->GetZoneId());
     }
+    void EnforceBattlegroundCombatState(Player* player)
+    {
+        if (!IsModuleEnabled() || !player || !player->IsNeutralRace() || !player->InBattleground())
+            return;
 
+        TeamId realBgTeam = player->GetBgTeamId();
+        if (realBgTeam != TEAM_ALLIANCE && realBgTeam != TEAM_HORDE)
+            realBgTeam = player->GetTeamId();
+
+        if (realBgTeam != TEAM_ALLIANCE && realBgTeam != TEAM_HORDE)
+            return;
+
+        uint32 expectedFaction = (realBgTeam == TEAM_HORDE) ? GetBattlegroundHordeFaction() : GetBattlegroundAllianceFaction();
+
+        if (player->GetTeamId() != realBgTeam)
+        {
+            TeamId oldTeam = player->GetTeamId();
+            player->setTeamId(realBgTeam);
+            SwitchFactionChannels(player, oldTeam, realBgTeam);
+        }
+
+        if (player->GetFaction() != expectedFaction)
+            player->SetFaction(expectedFaction);
+    }
     void SyncMercenaryTabardStance(Player* player, Item* overrideTabard = nullptr, bool isUnequipping = false, bool notify = true)
     {
         if (!IsModuleEnabled() || !player || !player->IsNeutralRace())
@@ -228,7 +268,7 @@ namespace
         player->setTeamId(newTeam);
         SwitchFactionChannels(player, oldTeam, newTeam);
 
-        if (notify && player->IsInWorld())
+        if (notify && s_MercenaryTabardNotify && player->IsInWorld())
         {
             if (newTeam == TEAM_NEUTRAL)
             {
@@ -269,7 +309,7 @@ public:
         if (!IsModuleEnabled() || !player || !player->IsNeutralRace())
             return;
 
-        player->SetFaction(GetNeutralFactionTemplate());
+        player->SetFaction(GetRaceNativeFactionTemplate(player));
         player->setTeamId(TEAM_NEUTRAL);
         EnsureDualLanguages(player);
     }
@@ -279,7 +319,7 @@ public:
         if (!IsModuleEnabled() || !player || !player->IsNeutralRace())
             return;
 
-        player->SetFaction(GetNeutralFactionTemplate());
+        player->SetFaction(GetRaceNativeFactionTemplate(player));
         EnsureDualLanguages(player);
 
         player->setTeamId(TEAM_NEUTRAL);
@@ -310,8 +350,11 @@ public:
         if (!IsModuleEnabled() || !player || !player->IsNeutralRace())
             return;
 
-        TeamId bgTeam = player->GetBgTeamId();
+        TeamId oldTeam = player->GetTeamId();
+        TeamId bgTeam  = player->GetBgTeamId();
+        player->setTeamId(bgTeam);
         player->SetFaction(bgTeam == TEAM_HORDE ? GetBattlegroundHordeFaction() : GetBattlegroundAllianceFaction());
+        SwitchFactionChannels(player, oldTeam, bgTeam);
     }
 
     void OnPlayerRemoveFromBattleground(Player* player, Battleground* /*bg*/) override
@@ -319,7 +362,10 @@ public:
         if (!IsModuleEnabled() || !player || !player->IsNeutralRace())
             return;
 
-        player->SetFaction(GetNeutralFactionTemplate());
+        TeamId oldTeam = player->GetTeamId();
+        player->SetFaction(GetRaceNativeFactionTemplate(player));
+        player->setTeamId(TEAM_NEUTRAL);
+        SwitchFactionChannels(player, oldTeam, TEAM_NEUTRAL);
         SyncMercenaryTabardStance(player, nullptr, false, false);
     }
 
@@ -330,26 +376,33 @@ public:
 
         if (player->InBattleground())
         {
-            TeamId bgTeam = player->GetBgTeamId();
+            TeamId oldTeam = player->GetTeamId();
+            TeamId bgTeam  = player->GetBgTeamId();
+            player->setTeamId(bgTeam);
             player->SetFaction(bgTeam == TEAM_HORDE ? GetBattlegroundHordeFaction() : GetBattlegroundAllianceFaction());
+            SwitchFactionChannels(player, oldTeam, bgTeam);
         }
         else
         {
-            player->SetFaction(GetNeutralFactionTemplate());
+            TeamId oldTeam = player->GetTeamId();
+            player->SetFaction(GetRaceNativeFactionTemplate(player));
+            player->setTeamId(TEAM_NEUTRAL);
+            SwitchFactionChannels(player, oldTeam, TEAM_NEUTRAL);
             SyncMercenaryTabardStance(player, nullptr, false, false);
         }
     }
 
-    void OnPlayerJoinNeutralQueue(Player* player, uint8 /*queueType*/) override
-    {
-        if (!IsModuleEnabled() || !player || !player->IsNeutralRace())
-            return;
 
-        ChatHandler(player->GetSession()).SendSysMessage(
-            IsChineseLocale(player)
-                ? "|cffff3333[中立立场限制]|r 你当前处于纯粹中立状态，无法加入战场或竞技场。请先装备一件|cff0070dd联盟|r或|cffff3333部落|r阵营战袍以雇佣兵身份参战！"
-                : "|cffff3333[Neutral Stance Restriction]|r You are currently Pure Neutral and cannot queue for Battlegrounds or Arenas. Please equip an |cff0070ddAlliance|r or |cffff3333Horde|r tabard to join as a mercenary!");
-    }
+	void OnPlayerJoinNeutralQueue(Player* player, uint8 /*queueType*/) override
+	{
+		if (!IsModuleEnabled() || !player)
+			return;
+
+		ChatHandler(player->GetSession()).SendSysMessage(
+			IsChineseLocale(player)
+				? "|cffff3333[组排立场冲突]|r 当前队伍同时包含联盟与部落立场成员，无法共同排入战场或竞技场。请统一队伍立场后再试！"
+				: "|cffff3333[Party Stance Conflict]|r Your party contains both Alliance and Horde stances and cannot queue together for Battlegrounds or Arenas. Please align party stances first!");
+	}
 
 
     bool OnPlayerBeforeTeleport(Player* player, uint32 mapid, float /*x*/, float /*y*/, float /*z*/, float /*orientation*/, uint32 /*options*/, Unit* /*target*/) override
@@ -377,7 +430,7 @@ public:
     {
         if (!IsModuleEnabled() || !player || !player->IsNeutralRace() || player->IsGameMaster())
             return;
-
+		uint32 nativeFaction = GetRaceNativeFactionTemplate(player);
         if (newZone == ZONE_WINTERGRASP)
         {
             if (IsWintergraspAtWar())
@@ -393,26 +446,34 @@ public:
                 }
                 player->SetFaction(player->GetTeamId() == TEAM_HORDE ? GetBattlegroundHordeFaction() : GetBattlegroundAllianceFaction());
             }
-            else if (player->GetFaction() != GetNeutralFactionTemplate())
+            else if (player->GetFaction() != nativeFaction)
             {
-                player->SetFaction(GetNeutralFactionTemplate());
+				player->SetFaction(nativeFaction);
             }
         }
-        else if (!player->InBattleground() && player->GetFaction() != GetNeutralFactionTemplate())
+        else if (!player->InBattleground() && player->GetFaction() != nativeFaction)
         {
-            player->SetFaction(GetNeutralFactionTemplate());
+            player->SetFaction(nativeFaction);
         }
     }
-	 void OnPlayerUpdate(Player* player, uint32 /*p_time*/) override
+    void OnPlayerUpdate(Player* player, uint32 /*p_time*/) override
     {
-        if (s_PendingNeutralNotify.empty() || !player)
+        if (!player)
+            return;
+
+        // 1. 战场内持续守护作战阵营与模板，防止被 Battleground::AddPlayer 覆盖回 2500
+        if (player->InBattleground())
+            EnforceBattlegroundCombatState(player);
+
+        // 2. 延迟回归中立提示防抖处理
+        if (s_PendingNeutralNotify.empty())
             return;
 
         auto itr = s_PendingNeutralNotify.find(player->GetGUID());
         if (itr != s_PendingNeutralNotify.end())
         {
             s_PendingNeutralNotify.erase(itr);
-            if (player->IsInWorld() && player->GetTeamId() == TEAM_NEUTRAL)
+            if (s_MercenaryTabardNotify && player->IsInWorld() && player->GetTeamId() == TEAM_NEUTRAL)
             {
                 ChatHandler(player->GetSession()).SendSysMessage(
                     IsChineseLocale(player)
@@ -481,7 +542,7 @@ public:
                 if (player->IsInWorld() && player->GetZoneId() == ZONE_WINTERGRASP &&
                     player->IsNeutralRace() && !player->InBattleground())
                 {
-                    player->SetFaction(GetNeutralFactionTemplate());
+                    player->SetFaction(GetRaceNativeFactionTemplate(player));
                 }
             }
         }
