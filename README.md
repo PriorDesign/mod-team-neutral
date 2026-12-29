@@ -75,6 +75,7 @@ make -j $(nproc) && make install
 
 请参考目前最完善的自定义种族制作教程，大体了解基本文件结构和每行每列作用后再进行操作。  
 Hextv：[传送门](https://github.com/Hextv/Adding-a-New-Race-Step-by-Step-Tutorial-3.3.5)
+
 主要涉及ChrRaces.dbc，FactionTemplate.dbc，Faction.dbc还有SkillLineAbility.dbc如果你需要同时学会通用语和兽人语的话。
 
 **ChrRaces.dbc：**  
