@@ -420,19 +420,116 @@ index 00e2c0d40..2f2347804 100644
  
      if ((proto->AllowableClass & getClassMask()) == 0 || (proto->AllowableRace & getRaceMask()) == 0)
      {
+diff --git a/src/server/game/Entities/Player/PlayerUpdates.cpp b/src/server/game/Entities/Player/PlayerUpdates.cpp
+index 77b39f241..ad522c5f6 100644
+--- a/src/server/game/Entities/Player/PlayerUpdates.cpp
++++ b/src/server/game/Entities/Player/PlayerUpdates.cpp
+@@ -1303,9 +1303,11 @@ void Player::UpdateArea(uint32 newArea)
+     else
+         RemoveByteFlag(UNIT_FIELD_BYTES_2, 1, UNIT_BYTE2_FLAG_SANCTUARY);
+ 
+-    uint32 const areaRestFlag = (GetTeamId(true) == TEAM_ALLIANCE)
+-                                    ? AREA_FLAG_REST_ZONE_ALLIANCE
+-                                    : AREA_FLAG_REST_ZONE_HORDE;
++    uint32 const areaRestFlag = IsNeutralRace()
++    ? (AREA_FLAG_REST_ZONE_ALLIANCE | AREA_FLAG_REST_ZONE_HORDE)
++    : ((GetTeamId(true) == TEAM_ALLIANCE)
++    ? AREA_FLAG_REST_ZONE_ALLIANCE
++    : AREA_FLAG_REST_ZONE_HORDE);
+     if (area && area->flags & areaRestFlag)
+         SetRestFlag(REST_FLAG_IN_FACTION_AREA);
+     else
+@@ -1365,27 +1367,32 @@ void Player::UpdateZone(uint32 newZone, uint32 newArea, bool force)
+ 
+     // in PvP, any not controlled zone (except zone->team == 6, default case)
+     // in PvE, only opposition team capital
++    // in PvP, any not controlled zone (except zone->team == 6, default case)
++    // in PvE, only opposition team capital
++    // True neutral stance (TEAM_NEUTRAL) treats both Alliance and Horde territories as friendly
+     switch (zone->team)
+     {
+-    case AREATEAM_ALLY:
+-        pvpInfo.IsInHostileArea =
+-            GetTeamId(true) != TEAM_ALLIANCE &&
++        case AREATEAM_ALLY:
++            pvpInfo.IsInHostileArea =
++            GetTeamId() != TEAM_NEUTRAL &&
++            GetTeamId() != TEAM_ALLIANCE &&
+             (sWorld->IsPvPRealm() || zone->flags & AREA_FLAG_CAPITAL);
+-        break;
+-    case AREATEAM_HORDE:
+-        pvpInfo.IsInHostileArea =
+-            GetTeamId(true) != TEAM_HORDE &&
++            break;
++        case AREATEAM_HORDE:
++            pvpInfo.IsInHostileArea =
++            GetTeamId() != TEAM_NEUTRAL &&
++            GetTeamId() != TEAM_HORDE &&
+             (sWorld->IsPvPRealm() || zone->flags & AREA_FLAG_CAPITAL);
+-        break;
+-    case AREATEAM_NONE:
+-        // overwrite for battlegrounds, maybe batter some zone flags but current
+-        // known not 100% fit to this
+-        pvpInfo.IsInHostileArea = sWorld->IsPvPRealm() || InBattleground() ||
+-                                  zone->flags & AREA_FLAG_WINTERGRASP;
+-        break;
+-    default: // 6 in fact
+-        pvpInfo.IsInHostileArea = false;
+-        break;
++            break;
++        case AREATEAM_NONE:
++            // overwrite for battlegrounds, maybe batter some zone flags but current
++            // known not 100% fit to this
++            pvpInfo.IsInHostileArea = sWorld->IsPvPRealm() || InBattleground() ||
++            zone->flags & AREA_FLAG_WINTERGRASP;
++            break;
++        default: // 6 in fact
++            pvpInfo.IsInHostileArea = false;
++            break;
+     }
+ 
+     // Treat players having a quest flagging for PvP as always in hostile area
 diff --git a/src/server/game/Globals/ObjectMgr.cpp b/src/server/game/Globals/ObjectMgr.cpp
-index 707dc6117..dcb0fe531 100644
+index 707dc6117..d7b2e08a7 100644
 --- a/src/server/game/Globals/ObjectMgr.cpp
 +++ b/src/server/game/Globals/ObjectMgr.cpp
-@@ -7322,7 +7322,7 @@ uint32 ObjectMgr::GetTaxiMountDisplayId(uint32 id, TeamId teamId, bool allowed_a
+@@ -7250,7 +7250,11 @@ uint32 ObjectMgr::GetNearestTaxiNode(float x, float y, float z, uint32 mapid, ui
+     {
+         TaxiNodesEntry const* node = sTaxiNodesStore.LookupEntry(i);
+ 
+-        if (!node || node->map_id != mapid || (!node->MountCreatureID[teamId == TEAM_ALLIANCE ? 1 : 0] && node->MountCreatureID[0] != 32981)) // dk flight
++        bool hasValidMount = (teamId == TEAM_NEUTRAL)
++        ? (node && (node->MountCreatureID[0] != 0 || node->MountCreatureID[1] != 0))
++        : (node && node->MountCreatureID[teamId == TEAM_ALLIANCE ? 1 : 0] != 0);
++
++        if (!node || node->map_id != mapid || (!hasValidMount && node->MountCreatureID[0] != 32981)) // dk flight
+             continue;
+ 
+         uint8  field   = (uint8)((i - 1) / 32);
+@@ -7315,16 +7319,21 @@ uint32 ObjectMgr::GetTaxiMountDisplayId(uint32 id, TeamId teamId, bool allowed_a
+     TaxiNodesEntry const* node = sTaxiNodesStore.LookupEntry(id);
+     if (node)
+     {
+-        uint32 mount_entry = node->MountCreatureID[teamId == TEAM_ALLIANCE ? 1 : 0];
++        uint32 mount_entry = 0;
++        if (teamId == TEAM_NEUTRAL)
++            mount_entry = node->MountCreatureID[1] ? node->MountCreatureID[1] : node->MountCreatureID[0];
++        else
++            mount_entry = node->MountCreatureID[teamId == TEAM_ALLIANCE ? 1 : 0];
+ 
+         // Fix for Alliance not being able to use Acherus taxi
+         // only one mount type for both sides
          if (mount_entry == 0 && allowed_alt_team)
          {
              // Simply reverse the selection. At least one team in theory should have a valid mount ID to choose.
 -            mount_entry = node->MountCreatureID[teamId];
-+            mount_entry = node->MountCreatureID[teamId == TEAM_HORDE ? TEAM_HORDE : TEAM_ALLIANCE];
++            mount_entry = node->MountCreatureID[teamId == TEAM_ALLIANCE ? 0 : 1];
          }
  
++
          mount_info = GetCreatureTemplate(mount_entry);
+         if (mount_info)
+         {
 diff --git a/src/server/game/Guilds/Guild.cpp b/src/server/game/Guilds/Guild.cpp
 index fc1792248..6d41556e5 100644
 --- a/src/server/game/Guilds/Guild.cpp
